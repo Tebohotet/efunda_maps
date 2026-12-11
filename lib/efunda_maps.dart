@@ -3,7 +3,8 @@
 /// 1. Once at start-up: `GeoMaps.configure(apiKey: const String.fromEnvironment('GEOAPIFY_KEY'), userAgent: 'za.co.myapp')`.
 /// 2. In a FlutterMap: `GeoTileLayer()` instead of a TileLayer, and `GeoAttribution()` last.
 /// 3. Roads and places: `GeoService.route(from, to)`, `GeoService.search('Shoprite')`, `GeoService.addressAt(point)`.
-/// 4. Drivers: `TurnByTurnScreen(to: point, toName: 'Pickup', purpose: 'Pickup')`.
+/// 4. Drivers: `TurnByTurnScreen(to: point, toName: 'Pickup', purpose: 'Pickup', language: 'af')` - spoken turns,
+///    time left and arrival (`GeoVoice`, `GeoSay`).
 ///
 /// Without a key everything still works on the free OpenStreetMap services (fine for development only).
 library efunda_maps;
@@ -15,3 +16,4 @@ export 'src/geo_math.dart';
 export 'src/geo_service.dart';
 export 'src/widgets.dart';
 export 'src/turn_by_turn.dart';
+export 'src/voice.dart';

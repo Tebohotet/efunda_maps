@@ -8,6 +8,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'geo_service.dart';
 import 'models.dart';
+import 'voice.dart';
 import 'widgets.dart';
 
 /// In-app turn-by-turn, so people never leave your app for another maps app.
@@ -19,7 +20,22 @@ class TurnByTurnScreen extends StatefulWidget {
   final String purpose;
   /// The colour of the top banner (your brand colour).
   final Color color;
-  const TurnByTurnScreen({super.key, required this.to, required this.toName, required this.purpose, this.color = const Color(0xFF0D5F5B)});
+
+  /// Language for the shown and spoken directions: 'en', 'af' or 'xh'.
+  final String language;
+
+  /// Speak the turns, the time left (30, 20, 15, 10, 5, 2 minutes) and the arrival.
+  final bool voice;
+
+  const TurnByTurnScreen({
+    super.key,
+    required this.to,
+    required this.toName,
+    required this.purpose,
+    this.color = const Color(0xFF0D5F5B),
+    this.language = 'en',
+    this.voice = true,
+  });
 
   @override
   State<TurnByTurnScreen> createState() => _TurnByTurnScreenState();
@@ -36,6 +52,18 @@ class _TurnByTurnScreenState extends State<TurnByTurnScreen> {
   DateTime routedAt = DateTime.fromMillisecondsSinceEpoch(0);
   String? problem;
 
+  // What has been said already, so nothing is repeated (survives the route being refreshed).
+  final _said = <String>{};
+  int? _lastMinutes;
+  DateTime _reroutedSaid = DateTime.fromMillisecondsSinceEpoch(0);
+  static const _minuteMarks = [30, 20, 15, 10, 5, 2];
+
+  String get _lang => widget.language;
+
+  void _say(String text, String english) {
+    if (widget.voice) GeoVoice.say(text, lang: _lang, english: english);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -45,6 +73,7 @@ class _TurnByTurnScreenState extends State<TurnByTurnScreen> {
 
   @override
   void dispose() {
+    GeoVoice.stop();
     _sub?.cancel();
     WakelockPlus.disable().catchError((_) {});
     super.dispose();
@@ -75,8 +104,48 @@ class _TurnByTurnScreenState extends State<TurnByTurnScreen> {
     }
     // A new road when there is none, when the driver is 60 m off it, or every 2 minutes (traffic, closures).
     final off = road == null ? double.infinity : GeoService.offRoute(here, road!.line);
+    if (road != null && off > 60 && !routing && DateTime.now().difference(_reroutedSaid).inSeconds > 45) {
+      _reroutedSaid = DateTime.now();
+      _say(GeoSay.newRoute(_lang), GeoSay.newRoute('en'));
+    }
     if (road == null || off > 60 || DateTime.now().difference(routedAt).inMinutes >= 2) _route(here);
     _advanceStep(here);
+    _speak(here);
+  }
+
+  /// Says the next turn once ahead of it ("In 300 metres, turn left") and once at it ("Turn left"),
+  /// the time left at 30, 20, 15, 10, 5 and 2 minutes, and the arrival.
+  void _speak(LatLng here) {
+    final r = road;
+    if (r == null) return;
+    final left = GeoService.metresBetween(here, widget.to);
+    if (left < 40) {
+      if (_said.add('arrived')) _say(GeoSay.arrived(widget.toName, _lang), GeoSay.arrived(widget.toName, 'en'));
+      return;
+    }
+    final roadLeft = GeoService.remainingMetres(here, r.line);
+    final mins = (r.minutes * roadLeft / (r.km * 1000 + 1)).ceil();
+    if (_said.add('start')) {
+      _lastMinutes = mins;
+      _say(GeoSay.start(widget.toName, roadLeft, mins, _lang), GeoSay.start(widget.toName, roadLeft, mins, 'en'));
+      return;
+    }
+    // Time left: each mark once, when it is passed.
+    final mark = _minuteMarks.where((m) => mins <= m && (_lastMinutes ?? 999) > m).fold<int?>(null, (a, m) => a == null || m < a ? m : a);
+    _lastMinutes = mins;
+    if (mark != null && _said.add('min$mark')) {
+      _say(GeoSay.minutesLeft(mark, _lang), GeoSay.minutesLeft(mark, 'en'));
+      return;
+    }
+    if (stepIndex >= r.steps.length) return;
+    final next = r.steps[stepIndex];
+    final d = GeoService.metresBetween(here, next.at);
+    final key = '${next.at.latitude.toStringAsFixed(4)},${next.at.longitude.toStringAsFixed(4)}';
+    if (d <= 45) {
+      if (_said.add('$key-now')) _say(GeoSay.step(next, _lang), GeoSay.step(next, 'en'));
+    } else if (d <= 350 && d > 120) {
+      if (_said.add('$key-ahead')) _say(GeoSay.stepAhead(next, d, _lang), GeoSay.stepAhead(next, d, 'en'));
+    }
   }
 
   Future<void> _route(LatLng from) async {
@@ -155,14 +224,14 @@ class _TurnByTurnScreenState extends State<TurnByTurnScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Row(children: [
-                  Icon(_icon(next?.text ?? ''), color: Colors.white, size: 40),
+                  Icon(_icon(next), color: Colors.white, size: 40),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                       if (toNext != null && !arrived)
                         Text(GeoService.distance(toNext), style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
                       Text(
-                        arrived ? 'You have arrived: ${widget.toName}' : problem ?? next?.text ?? 'Finding the road…',
+                        arrived ? GeoSay.arrived(widget.toName, _lang) : problem ?? (next == null ? 'Finding the road…' : GeoSay.step(next, _lang)),
                         style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600),
                       ),
                     ]),
@@ -190,6 +259,20 @@ class _TurnByTurnScreenState extends State<TurnByTurnScreen> {
                         Text(roadLeft == null ? 'Waiting for GPS…' : '${GeoService.distance(roadLeft)}${minsLeft == null ? '' : ' · about $minsLeft min'}'),
                       ]),
                     ),
+                    if (widget.voice)
+                      IconButton(
+                        tooltip: GeoVoice.muted ? 'Voice off' : 'Voice on',
+                        icon: Icon(GeoVoice.muted ? Icons.volume_off : Icons.volume_up),
+                        onPressed: () {
+                          setState(() => GeoVoice.muted = !GeoVoice.muted);
+                          // Speaking right after a tap also unlocks speech on iPhone browsers.
+                          if (GeoVoice.muted) {
+                            GeoVoice.stop();
+                          } else {
+                            GeoVoice.say(GeoSay.voiceOn(_lang), lang: _lang, english: GeoSay.voiceOn('en'));
+                          }
+                        },
+                      ),
                     if (!follow)
                       IconButton(
                         tooltip: 'Recentre',
@@ -210,13 +293,24 @@ class _TurnByTurnScreenState extends State<TurnByTurnScreen> {
     );
   }
 
-  IconData _icon(String text) {
-    final t = text.toLowerCase();
-    if (t.contains('arrived')) return Icons.flag;
-    if (t.contains('roundabout')) return Icons.roundabout_left;
-    if (t.contains('u-turn') || t.contains('uturn')) return Icons.u_turn_left;
-    if (t.contains('left')) return t.contains('slight') ? Icons.turn_slight_left : Icons.turn_left;
-    if (t.contains('right')) return t.contains('slight') ? Icons.turn_slight_right : Icons.turn_right;
+  IconData _icon(GeoStep? step) {
+    final t = step?.type ?? '';
+    if (t.isNotEmpty) {
+      if (t.startsWith('Destination')) return Icons.flag;
+      if (t.startsWith('Roundabout')) return Icons.roundabout_left;
+      if (t.startsWith('Uturn')) return Icons.u_turn_left;
+      if (t == 'SlightLeft' || t == 'StayLeft') return Icons.turn_slight_left;
+      if (t == 'SlightRight' || t == 'StayRight') return Icons.turn_slight_right;
+      if (t.contains('Left')) return Icons.turn_left;
+      if (t.contains('Right')) return Icons.turn_right;
+      return Icons.straight;
+    }
+    final text = (step?.text ?? '').toLowerCase();
+    if (text.contains('arrived')) return Icons.flag;
+    if (text.contains('roundabout')) return Icons.roundabout_left;
+    if (text.contains('u-turn') || text.contains('uturn')) return Icons.u_turn_left;
+    if (text.contains('left')) return text.contains('slight') ? Icons.turn_slight_left : Icons.turn_left;
+    if (text.contains('right')) return text.contains('slight') ? Icons.turn_slight_right : Icons.turn_right;
     return Icons.straight;
   }
 }

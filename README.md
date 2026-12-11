@@ -39,3 +39,18 @@ its website address (allowed origins) so nobody else can use it. The free plan g
 4 map tiles = 1 credit; a route, a search or an address = 1 credit each.
 
 The Geoapify name must stay visible on the map on the free plan (GeoAttribution does that).
+
+## Spoken directions
+
+`TurnByTurnScreen(..., language: 'af', voice: true)` speaks the next turn ("In 300 metres, turn left onto Main Road"),
+the turn itself, the time left at 30, 20, 15, 10, 5 and 2 minutes ("You are 15 minutes away") and the arrival.
+A speaker button switches it off and on.
+
+- English uses Geoapify's own instruction text. Afrikaans and isiXhosa are built from the turn type and street name
+  (`GeoSay`), because the router only gives English. Have first-language speakers check that wording.
+- `GeoVoice` uses the device's own speech (flutter_tts): web, Android, iOS and Windows. If the device has no voice
+  for the language (isiXhosa voices are rare), it speaks the English words instead; the screen still shows the
+  chosen language.
+- iPhone browsers only allow speech after a tap: tap the speaker button once if it stays quiet.
+- Android apps must add this to `AndroidManifest.xml` (inside `<manifest>`):
+  `<queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>`

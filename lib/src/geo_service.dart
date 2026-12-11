@@ -140,8 +140,17 @@ class GeoService {
       for (final s in (((legs[li] as Map)['steps'] as List?) ?? const [])) {
         final m = (s as Map).cast<String, dynamic>();
         final idx = ((m['from_index'] as num?) ?? 0).toInt().clamp(0, legLines[li].length - 1);
-        final text = ((m['instruction'] as Map?)?['text'] as String?) ?? '';
-        list.add(GeoStep(text, ((m['distance'] as num?) ?? 0).toDouble(), legLines[li][idx]));
+        final ins = (m['instruction'] as Map?) ?? const {};
+        final streets = (ins['streets'] as List?) ?? const [];
+        final exit = ins['roundabout_exit_count'] ?? ins['roundabout_exit'] ?? ins['exitNumber'];
+        list.add(GeoStep(
+          '${ins['text'] ?? ''}',
+          ((m['distance'] as num?) ?? 0).toDouble(),
+          legLines[li][idx],
+          type: '${ins['type'] ?? ''}',
+          street: streets.isEmpty ? '' : '${streets.first}',
+          exit: exit is num ? exit.toInt() : int.tryParse('${exit ?? ''}'),
+        ));
       }
     }
     return GeoRoute(
@@ -216,10 +225,31 @@ class GeoService {
       for (final s in ((leg as Map)['steps'] as List? ?? [])) {
         final m = (s as Map).cast<String, dynamic>();
         final loc = (m['maneuver']['location'] as List).cast<num>();
-        list.add(GeoStep(_osrmSay(m), (m['distance'] as num).toDouble(), LatLng(loc[1].toDouble(), loc[0].toDouble())));
+        list.add(GeoStep(_osrmSay(m), (m['distance'] as num).toDouble(), LatLng(loc[1].toDouble(), loc[0].toDouble()),
+            type: _osrmType(m), street: '${m['name'] ?? ''}', exit: (m['maneuver']['exit'] as num?)?.toInt()));
       }
     }
     return GeoRoute(decodePolyline(r['geometry'] as String), (r['distance'] as num) / 1000, (r['duration'] as num) / 60, list);
+  }
+
+  /// OSRM's manoeuvre as a Valhalla-style type (the names Geoapify uses), so turns can be said in any language.
+  static String _osrmType(Map<String, dynamic> m) {
+    final type = '${m['maneuver']['type'] ?? ''}';
+    final mod = '${m['maneuver']['modifier'] ?? ''}';
+    const dir = {
+      'left': 'Left', 'right': 'Right', 'slight left': 'SlightLeft', 'slight right': 'SlightRight',
+      'sharp left': 'SharpLeft', 'sharp right': 'SharpRight', 'uturn': 'UturnLeft', 'straight': 'Continue',
+    };
+    return switch (type) {
+      'depart' => 'Start',
+      'arrive' => 'Destination',
+      'roundabout' || 'rotary' => 'RoundaboutEnter',
+      'exit roundabout' || 'exit rotary' => 'RoundaboutExit',
+      'merge' => 'Merge',
+      'off ramp' => mod.contains('left') ? 'ExitLeft' : 'ExitRight',
+      'fork' => mod.contains('left') ? 'StayLeft' : mod.contains('right') ? 'StayRight' : 'StayStraight',
+      _ => dir[mod] ?? 'Continue',
+    };
   }
 
   /// OSRM's own profile names. HONEST LIMIT: the free public demo server

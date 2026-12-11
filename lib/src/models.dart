@@ -29,10 +29,22 @@ class GeoPlace {
 
 /// One instruction on the way ("Turn left onto Main Road"), at the point where it happens.
 class GeoStep {
+  /// The router's own words (English).
   final String text;
   final double metres;
   final LatLng at;
-  const GeoStep(this.text, this.metres, this.at);
+
+  /// What to do, e.g. Left, SlightRight, RoundaboutEnter, Continue, Destination (Valhalla names, as Geoapify sends them).
+  /// Used to say the turn in other languages. Empty when the router did not say.
+  final String type;
+
+  /// The street to turn into, when known.
+  final String street;
+
+  /// Roundabout exit number (1 = first exit), when known.
+  final int? exit;
+
+  const GeoStep(this.text, this.metres, this.at, {this.type = '', this.street = '', this.exit});
 }
 
 /// A road route: the line to draw, its length and time, and (when asked for) the turns.
