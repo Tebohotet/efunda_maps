@@ -1,5 +1,12 @@
 import 'package:latlong2/latlong.dart';
 
+/// How someone is getting there - changes which roads/paths GeoService.route
+/// follows and how long it says the trip will take. Kept as a plain enum
+/// here (no labels/icons) since those are an app's own UI choice; see
+/// GeoService's own _geoapifyMode/_osrmProfile for how each value maps to
+/// the actual routing provider's own mode names.
+enum GeoTravelMode { drive, walk, cycle }
+
 /// A place on the map with a name people recognise.
 class GeoPlace {
   final double lat, lng;

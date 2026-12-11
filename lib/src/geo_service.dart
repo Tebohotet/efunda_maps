@@ -14,9 +14,11 @@ class GeoService {
   GeoService._();
   static final _client = http.Client();
 
-  /// The road from [from] to [to] by car. [steps]: also the turns, for turn-by-turn.
-  static Future<GeoRoute?> route(LatLng from, LatLng to, {bool steps = false}) =>
-      GeoMaps.hasKey ? _geoapifyRoute(from, to, steps) : _osrmRoute(from, to, steps);
+  /// The road (or path) from [from] to [to]. [mode] is driving by default -
+  /// pass GeoTravelMode.walk or .cycle for the other two. [steps]: also the
+  /// turns, for turn-by-turn.
+  static Future<GeoRoute?> route(LatLng from, LatLng to, {GeoTravelMode mode = GeoTravelMode.drive, bool steps = false}) =>
+      GeoMaps.hasKey ? _geoapifyRoute(from, to, mode, steps) : _osrmRoute(from, to, mode, steps);
 
   /// Places matching [q], near [near] first, limited to the configured country.
   static Future<List<GeoPlace>> search(String q, {LatLng? near, int limit = 8}) async {
@@ -114,10 +116,10 @@ class GeoService {
 
   /* ---------------- Geoapify ---------------- */
 
-  static Future<GeoRoute?> _geoapifyRoute(LatLng from, LatLng to, bool steps) async {
+  static Future<GeoRoute?> _geoapifyRoute(LatLng from, LatLng to, GeoTravelMode mode, bool steps) async {
     final url = Uri.https('api.geoapify.com', '/v1/routing', {
       'waypoints': '${from.latitude},${from.longitude}|${to.latitude},${to.longitude}',
-      'mode': 'drive',
+      'mode': _geoapifyMode(mode),
       if (steps) 'details': 'instruction_details',
       'apiKey': GeoMaps.apiKey,
     });
@@ -149,6 +151,14 @@ class GeoService {
       list,
     );
   }
+
+  /// Geoapify's own routing mode names - see
+  /// https://apidocs.geoapify.com/docs/routing/#about (bicycle, not cycle).
+  static String _geoapifyMode(GeoTravelMode mode) => switch (mode) {
+        GeoTravelMode.drive => 'drive',
+        GeoTravelMode.walk => 'walk',
+        GeoTravelMode.cycle => 'bicycle',
+      };
 
   static Future<List<GeoPlace>> _geoapifySearch(String text, LatLng? near, int limit) async {
     final url = Uri.https('api.geoapify.com', '/v1/geocode/autocomplete', {
@@ -194,8 +204,8 @@ class GeoService {
 
   /* ---------------- Free development services ---------------- */
 
-  static Future<GeoRoute?> _osrmRoute(LatLng from, LatLng to, bool steps) async {
-    final url = Uri.parse('${GeoMaps.osrmUrl}/route/v1/driving/${from.longitude},${from.latitude};${to.longitude},${to.latitude}'
+  static Future<GeoRoute?> _osrmRoute(LatLng from, LatLng to, GeoTravelMode mode, bool steps) async {
+    final url = Uri.parse('${GeoMaps.osrmUrl}/route/v1/${_osrmProfile(mode)}/${from.longitude},${from.latitude};${to.longitude},${to.latitude}'
         '?overview=full&geometries=polyline&steps=$steps');
     final body = await _getJson(url);
     final routes = body?['routes'] as List?;
@@ -211,6 +221,20 @@ class GeoService {
     }
     return GeoRoute(decodePolyline(r['geometry'] as String), (r['distance'] as num) / 1000, (r['duration'] as num) / 60, list);
   }
+
+  /// OSRM's own profile names. HONEST LIMIT: the free public demo server
+  /// (router.project-osrm.org, the default when no Geoapify key is set) only
+  /// ever hosts the "driving" car profile - walking/cycling against it come
+  /// back with no route (body['code'] != 'Ok', so route() just returns null,
+  /// same as any other no-signal case). That is a limit of the free demo's
+  /// own data, not something fixable from here; a real Geoapify key (set via
+  /// GeoMaps.configure) routes walk/cycle correctly, or a self-hosted OSRM
+  /// instance with foot/bike profiles loaded (set OSRM_URL) would too.
+  static String _osrmProfile(GeoTravelMode mode) => switch (mode) {
+        GeoTravelMode.drive => 'driving',
+        GeoTravelMode.walk => 'walking',
+        GeoTravelMode.cycle => 'cycling',
+      };
 
   static Future<List<GeoPlace>> _photonSearch(String q, LatLng? near, int limit) async {
     final url = Uri.parse('${GeoMaps.photonUrl}/api/').replace(queryParameters: {
