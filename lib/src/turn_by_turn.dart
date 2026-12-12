@@ -173,6 +173,25 @@ class _TurnByTurnScreenState extends State<TurnByTurnScreen> {
     }
   }
 
+  // Zoom buttons, added 2026-12-12 at a project owner's direct ask ("To be
+  // able to Zoom") - this screen had none at all before, unlike the
+  // Get-Directions popup's own embedded map. Also drops out of follow mode
+  // (same as panning the map by hand would), since `_onFix` otherwise snaps
+  // the zoom back up to 17 on the very next GPS fix whenever it's below 15
+  // while following - without this, a zoom-out tap would have silently
+  // undone itself within a few seconds. The existing "Recentre" button
+  // (already shown whenever follow is false) is the way back to both
+  // following and that default close-in zoom.
+  void _zoomIn() {
+    setState(() => follow = false);
+    map.move(map.camera.center, map.camera.zoom + 1);
+  }
+
+  void _zoomOut() {
+    setState(() => follow = false);
+    map.move(map.camera.center, map.camera.zoom - 1);
+  }
+
   @override
   Widget build(BuildContext context) {
     final steps = road?.steps ?? const <GeoStep>[];
@@ -212,6 +231,23 @@ class _TurnByTurnScreenState extends State<TurnByTurnScreen> {
             ]),
             const GeoAttribution(),
           ],
+        ),
+        // Zoom controls, centred on the right edge so they sit clear of the
+        // full-width instruction banner above and the summary card below.
+        Positioned(
+          top: 0,
+          bottom: 0,
+          right: 12,
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _zoomButton(Icons.add, _zoomIn),
+                const SizedBox(height: 4),
+                _zoomButton(Icons.remove, _zoomOut),
+              ],
+            ),
+          ),
         ),
         // Next turn, at the top.
         SafeArea(
@@ -290,6 +326,23 @@ class _TurnByTurnScreenState extends State<TurnByTurnScreen> {
           ),
         ),
       ]),
+    );
+  }
+
+  Widget _zoomButton(IconData icon, VoidCallback onTap) {
+    return Material(
+      elevation: 2,
+      borderRadius: BorderRadius.circular(4),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(4),
+        child: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(4)),
+          child: Icon(icon, size: 18),
+        ),
+      ),
     );
   }
 
