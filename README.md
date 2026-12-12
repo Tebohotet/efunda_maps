@@ -54,3 +54,10 @@ A speaker button switches it off and on.
 - iPhone browsers only allow speech after a tap: tap the speaker button once if it stays quiet.
 - Android apps must add this to `AndroidManifest.xml` (inside `<manifest>`):
   `<queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>`
+
+## Live tracking
+
+`GeoLiveMap(vehicle: position, heading: degrees, pins: [...], route: line, trail: points)` follows something that
+moves: a car coming to you, a parcel on its way. The map is built once; the vehicle glides between positions
+(`GeoMovingMarker`) and turns with its heading, the camera fits everything at the start and a button follows the
+vehicle. Feed it any position stream from your own app's data; the package stores nothing.

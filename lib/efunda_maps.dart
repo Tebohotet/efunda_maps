@@ -17,3 +17,4 @@ export 'src/geo_service.dart';
 export 'src/widgets.dart';
 export 'src/turn_by_turn.dart';
 export 'src/voice.dart';
+export 'src/live.dart';
